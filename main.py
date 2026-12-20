@@ -19,6 +19,7 @@ from agent_tools import ChatAgent, is_arabic_text
 from extractor import extract_procedure
 from fetcher import fetch_page
 from sources import OFFICIAL_SOURCES
+from terminal_text import ArabicTerminal, terminal_prompt
 
 DEMO_FILE = Path(__file__).resolve().parent / "demo_answers.json"
 
@@ -254,7 +255,7 @@ def run_chat(initial_lang: str = "auto", demo: bool = False) -> None:
     while True:
         prompt_label = _ui_text(ui_lang, "أنت: ", "Vous : ", "You: ")
         try:
-            user_input = input(prompt_label).strip().lstrip("\ufeff")
+            user_input = input(terminal_prompt(prompt_label)).strip().lstrip("\ufeff")
         except (EOFError, KeyboardInterrupt):
             print(_ui_text(ui_lang, "\nمع السلامة!", "\nAu revoir !", "\nGoodbye!"))
             break
@@ -430,7 +431,7 @@ if __name__ == "__main__":
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     if hasattr(sys.stdin, "reconfigure"):
         sys.stdin.reconfigure(encoding="utf-8", errors="replace")
-
+    sys.stdout = ArabicTerminal(sys.stdout)
     args = sys.argv[1:]
     if not args:
         run_chat()
