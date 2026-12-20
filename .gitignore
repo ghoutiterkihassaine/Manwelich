@@ -8,3 +8,10 @@ wheels/
 
 # Virtual environments
 .venv
+
+# Local run logs (demo server, evaluator)
+*.log
+*.err
+
+# Extracted page data written by `main.py /extract`
+data/

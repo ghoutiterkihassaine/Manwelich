@@ -1,0 +1,357 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>منويليتش — مساعد الوثائق الإدارية الجزائرية | Manwelich</title>
+<style>
+  :root{
+    --green:#0a6b45; --green-dark:#064b30; --green-soft:#e7f3ec;
+    --red:#c8102e; --sand:#f6f4ee; --ink:#16201c; --muted:#5b6762;
+    --line:#e2e0d8; --white:#ffffff;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{
+    margin:0; background:var(--sand); color:var(--ink);
+    font-family:"Segoe UI", Tahoma, "Noto Sans Arabic", "Helvetica Neue", Arial, sans-serif;
+    line-height:1.65;
+  }
+  a{color:var(--green); text-decoration:none}
+  header.nav{
+    position:sticky; top:0; z-index:10; display:flex; align-items:center; justify-content:space-between;
+    gap:16px; padding:12px 24px; background:rgba(246,244,238,.92); backdrop-filter:blur(8px);
+    border-bottom:1px solid var(--line);
+  }
+  .brand{font-weight:800; font-size:20px; color:var(--green-dark); display:flex; align-items:center; gap:8px}
+  .brand span{font-size:13px; font-weight:600; color:var(--muted); letter-spacing:.5px}
+  .dot{width:10px; height:10px; border-radius:50%; background:var(--green); box-shadow:0 0 0 3px var(--green-soft)}
+  nav{display:flex; gap:18px; font-size:14px}
+  nav a{color:var(--ink); opacity:.8}
+  nav a:hover{opacity:1; color:var(--green)}
+  .hero{
+    padding:64px 20px 40px; text-align:center;
+    background:radial-gradient(1200px 400px at 50% -80px, #dcefe4 0%, transparent 70%);
+  }
+  .hero h1{margin:0 0 12px; font-size:clamp(28px, 4.5vw, 46px); line-height:1.25; color:var(--green-dark)}
+  .hero p.lead{max-width:720px; margin:0 auto 24px; font-size:18px; color:#2c3a34}
+  .hero p.sub{max-width:760px; margin:18px auto 0; font-size:14px; color:var(--muted); direction:ltr}
+  .cta{
+    display:inline-block; background:var(--green); color:#fff; font-weight:700; font-size:16px;
+    padding:12px 28px; border-radius:999px; box-shadow:0 8px 20px rgba(10,107,69,.25);
+    transition:transform .15s ease, background .15s ease;
+  }
+  .cta:hover{background:var(--green-dark); transform:translateY(-1px)}
+  section{max-width:980px; margin:0 auto; padding:24px 20px}
+  h2.sec{font-size:24px; color:var(--green-dark); margin:34px 0 14px; text-align:center}
+  /* Chat */
+  .chat-card{
+    max-width:820px; margin:18px auto 8px; background:var(--white); border:1px solid var(--line);
+    border-radius:20px; box-shadow:0 18px 45px rgba(22,32,28,.08); overflow:hidden;
+  }
+  .chat-head{
+    display:flex; align-items:center; justify-content:space-between; padding:14px 18px;
+    background:linear-gradient(180deg, #f2f8f4, #e7f3ec); border-bottom:1px solid var(--line);
+  }
+  .chat-head .title{font-weight:700; color:var(--green-dark); display:flex; align-items:center; gap:8px}
+  .chat-head .status{font-size:12px; color:var(--muted)}
+  .reset-btn{
+    border:1px solid var(--line); background:#fff; color:var(--muted); font-size:12px;
+    padding:6px 12px; border-radius:999px; cursor:pointer; font-family:inherit;
+  }
+  .reset-btn:hover{color:var(--ink); border-color:#cfcdc4}
+  .messages{height:430px; overflow-y:auto; padding:18px; display:flex; flex-direction:column; gap:12px; background:#fbfaf6}
+  .msg{max-width:86%; padding:10px 14px; border-radius:16px; font-size:15.5px; white-space:pre-wrap; word-wrap:break-word}
+  .msg.user{align-self:flex-start; background:var(--green); color:#fff; border-bottom-right-radius:4px}
+  html[dir="rtl"] .msg.user{align-self:flex-start}
+  .msg.bot{align-self:flex-end; background:#fff; border:1px solid var(--line); border-bottom-left-radius:4px}
+  html[dir="rtl"] .msg.bot{align-self:flex-end}
+  .msg.bot.error{border-color:#f0c7ce; background:#fdf3f4; color:#7a1220}
+  .cites{display:flex; flex-wrap:wrap; gap:6px; margin-top:8px}
+  .cite{
+    font-size:12px; background:var(--green-soft); color:var(--green-dark); border-radius:999px;
+    padding:2px 10px; direction:ltr; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+  }
+  .meta{font-size:11px; color:var(--muted); margin-top:4px}
+  .typing span{display:inline-block; width:6px; height:6px; margin:0 2px; border-radius:50%; background:#9bb3a7; animation:blink 1.2s infinite}
+  .typing span:nth-child(2){animation-delay:.2s}
+  .typing span:nth-child(3){animation-delay:.4s}
+  @keyframes blink{0%,80%,100%{opacity:.25} 40%{opacity:1}}
+  .suggestions{display:flex; flex-wrap:wrap; gap:8px; padding:12px 16px 0; background:#fff; border-top:1px solid var(--line)}
+  .chip{
+    border:1px solid var(--line); background:#fbfaf6; color:var(--ink); font-family:inherit;
+    font-size:13px; padding:7px 12px; border-radius:999px; cursor:pointer;
+  }
+  .chip:hover{border-color:var(--green); color:var(--green-dark)}
+  form.chat-form{display:flex; gap:10px; padding:12px 16px; background:#fff}
+  textarea#input{
+    flex:1; resize:none; border:1px solid var(--line); border-radius:14px; padding:10px 14px;
+    font-family:inherit; font-size:15px; line-height:1.5; background:#fbfaf6; color:var(--ink);
+    min-height:46px; max-height:120px;
+  }
+  textarea#input:focus{outline:2px solid #bfe0cf; border-color:var(--green)}
+  button#send{
+    border:none; background:var(--green); color:#fff; font-weight:700; font-family:inherit;
+    font-size:15px; padding:0 22px; border-radius:14px; cursor:pointer;
+  }
+  button#send:disabled{opacity:.5; cursor:not-allowed}
+  .disclaimer{font-size:12px; color:var(--muted); text-align:center; margin:0; padding:0 16px 14px; background:#fff}
+  /* Why */
+  .cards{display:grid; grid-template-columns:repeat(auto-fit, minmax(230px, 1fr)); gap:16px}
+  .card{background:#fff; border:1px solid var(--line); border-radius:18px; padding:18px}
+  .card h3{margin:0 0 6px; font-size:17px; color:var(--green-dark)}
+  .card p{margin:0; font-size:14px; color:#39463f}
+  .card .ico{font-size:22px; margin-bottom:6px}
+  /* Sources */
+  .source-list{list-style:none; margin:0; padding:0; display:grid; gap:10px}
+  .source-list li{background:#fff; border:1px solid var(--line); border-radius:14px; padding:12px 16px}
+  .source-list .name{font-weight:700; color:var(--green-dark)}
+  .source-list .desc{font-size:13px; color:var(--muted); margin:2px 0}
+  .source-list a{font-size:12px; direction:ltr; display:inline-block; word-break:break-all}
+  footer{padding:28px 20px 40px; text-align:center; color:var(--muted); font-size:12.5px}
+  @media (max-width:640px){
+    header.nav{padding:10px 14px; flex-wrap:wrap}
+    nav{gap:12px; font-size:13px}
+    .messages{height:360px}
+    .msg{max-width:94%}
+  }
+</style>
+</head>
+<body>
+
+<header class="nav">
+  <div class="brand"><span class="dot"></span> منويليتش <span>Manwelich</span></div>
+  <nav>
+    <a href="#chat">جرّب الآن</a>
+    <a href="#why">لماذا؟</a>
+    <a href="#sources">المواقع الرسمية</a>
+  </nav>
+</header>
+
+<section class="hero">
+  <h1>وثائقك الإدارية… بخطوات واضحة</h1>
+  <p class="lead">
+    اسأل بالعربية أو الفرنسية أو الإنجليزية عن الوثائق المطلوبة لأي إجراء إداري في الجزائر،
+    واحصل على جواب مبني على المواقع الرسمية فقط، مع ذكر المصدر.
+  </p>
+  <a class="cta" href="#chat">ابدأ المحادثة</a>
+  <p class="sub">
+    Algerian administrative paperwork assistant — reads official government portals and answers in Arabic, French or English.
+  </p>
+</section>
+
+<section id="chat">
+  <div class="chat-card">
+    <div class="chat-head">
+      <div class="title"><span class="dot"></span> مساعد الوثائق الإدارية</div>
+      <div style="display:flex; align-items:center; gap:10px">
+        <span class="status" id="status">جاهز</span>
+        <button class="reset-btn" id="reset" type="button">محادثة جديدة</button>
+      </div>
+    </div>
+    <div class="messages" id="messages" aria-live="polite"></div>
+    <div class="suggestions" id="suggestions">
+      <button class="chip" type="button">ما هي الوثائق المطلوبة للحصول على جواز السفر؟</button>
+      <button class="chip" type="button">كيف أستخرج شهادة الميلاد رقم 12 س؟</button>
+      <button class="chip" type="button">Quels documents pour un passeport algérien ?</button>
+      <button class="chip" type="button">How do I legalise my documents in Algeria?</button>
+    </div>
+    <form class="chat-form" id="chat-form">
+      <textarea id="input" rows="1" placeholder="اكتب سؤالك هنا… / Posez votre question… / Type your question…"></textarea>
+      <button id="send" type="submit">إرسال</button>
+    </form>
+    <p class="disclaimer">إجابات إرشادية مبنية على مواقع رسمية؛ هذا المساعد ليس جهة إدارية رسمية ولا يغني عن التوجه إلى البلدية أو المصلحة المختصة.</p>
+  </div>
+</section>
+
+<section id="why">
+  <h2 class="sec">لماذا منويليتش؟</h2>
+  <div class="cards">
+    <div class="card">
+      <div class="ico">🏛️</div>
+      <h3>مواقع رسمية فقط</h3>
+      <p>المساعد لا يقرأ إلا البوابات الحكومية الجزائرية المعتمدة، ولا يخترع روابط أو إجراءات.</p>
+    </div>
+    <div class="card">
+      <div class="ico">🌐</div>
+      <h3>ثلاث لغات</h3>
+      <p>اسأل بالعربية أو الفرنسية أو الإنجليزية، ويجيبك بنفس لغة سؤالك.</p>
+    </div>
+    <div class="card">
+      <div class="ico">🔗</div>
+      <h3>مع المصدر</h3>
+      <p>كل جواب يعرض الروابط الرسمية التي تمت قراءتها للوصول إلى المعلومة.</p>
+    </div>
+  </div>
+</section>
+
+<section id="sources">
+  <h2 class="sec">المواقع الرسمية المتاحة</h2>
+  <ul class="source-list" id="source-list"></ul>
+</section>
+
+<footer>
+  Manwelich · منويليتش — نسخة تجريبية للعرض · Demo build
+</footer>
+
+<script>
+(function(){
+  const messagesEl = document.getElementById('messages');
+  const form = document.getElementById('chat-form');
+  const input = document.getElementById('input');
+  const sendBtn = document.getElementById('send');
+  const statusEl = document.getElementById('status');
+  const resetBtn = document.getElementById('reset');
+  let sessionId = sessionStorage.getItem('mw_sid') || '';
+  let busy = false;
+
+  function scrollDown(){ messagesEl.scrollTop = messagesEl.scrollHeight; }
+
+  function addBubble(role, text, opts){
+    opts = opts || {};
+    const wrap = document.createElement('div');
+    wrap.style.display = 'flex';
+    wrap.style.flexDirection = 'column';
+    wrap.style.alignItems = role === 'user' ? 'flex-start' : 'flex-end';
+
+    const bubble = document.createElement('div');
+    bubble.className = 'msg ' + role + (opts.error ? ' error' : '');
+    bubble.dir = 'auto';
+    bubble.textContent = text;
+    wrap.appendChild(bubble);
+
+    if (opts.urls && opts.urls.length){
+      const cites = document.createElement('div');
+      cites.className = 'cites';
+      opts.urls.forEach(function(u){
+        const a = document.createElement('a');
+        a.className = 'cite';
+        a.href = u; a.target = '_blank'; a.rel = 'noopener';
+        a.textContent = u.replace(/^https?:\/\//, '');
+        cites.appendChild(a);
+      });
+      wrap.appendChild(cites);
+    }
+    if (opts.meta){
+      const meta = document.createElement('div');
+      meta.className = 'meta';
+      meta.textContent = opts.meta;
+      wrap.appendChild(meta);
+    }
+    messagesEl.appendChild(wrap);
+    scrollDown();
+    return bubble;
+  }
+
+  function addTyping(){
+    const wrap = document.createElement('div');
+    wrap.style.display = 'flex';
+    wrap.style.justifyContent = 'flex-end';
+    const bubble = document.createElement('div');
+    bubble.className = 'msg bot typing';
+    bubble.innerHTML = '<span></span><span></span><span></span>';
+    wrap.appendChild(bubble);
+    messagesEl.appendChild(wrap);
+    scrollDown();
+    return wrap;
+  }
+
+  function setBusy(value){
+    busy = value;
+    sendBtn.disabled = value;
+    statusEl.textContent = value ? 'جاري البحث في المواقع الرسمية…' : 'جاهز';
+  }
+
+  async function send(text){
+    text = (text || '').trim();
+    if (!text || busy) return;
+    addBubble('user', text);
+    input.value = '';
+    input.style.height = 'auto';
+    setBusy(true);
+    const typing = addTyping();
+
+    try {
+      const headers = {'Content-Type': 'application/json'};
+      if (sessionId) headers['X-Session-Id'] = sessionId;
+      const res = await fetch('/api/chat', {
+        method: 'POST',
+        headers: headers,
+        body: JSON.stringify({message: text})
+      });
+      const data = await res.json();
+      typing.remove();
+      if (!res.ok){
+        addBubble('bot', data.error || 'حدث خطأ غير متوقع. حاول مرة أخرى.', {error: true});
+        return;
+      }
+      if (data.session_id){
+        sessionId = data.session_id;
+        sessionStorage.setItem('mw_sid', sessionId);
+      }
+      const seen = [];
+      (data.events || []).forEach(function(ev){
+        if (ev.type === 'tool_call' && ev.url && seen.indexOf(ev.url) === -1) seen.push(ev.url);
+      });
+      const meta = data.steps ? ('تم فحص ' + data.steps + ' صفحة/أداة') : '';
+      addBubble('bot', data.reply, {urls: seen, meta: meta});
+    } catch (err) {
+      typing.remove();
+      addBubble('bot', 'تعذر الاتصال بالخادم: ' + err.message, {error: true});
+    } finally {
+      setBusy(false);
+      input.focus();
+    }
+  }
+
+  form.addEventListener('submit', function(ev){
+    ev.preventDefault();
+    send(input.value);
+  });
+  input.addEventListener('keydown', function(ev){
+    if (ev.key === 'Enter' && !ev.shiftKey){
+      ev.preventDefault();
+      send(input.value);
+    }
+  });
+  input.addEventListener('input', function(){
+    input.style.height = 'auto';
+    input.style.height = Math.min(input.scrollHeight, 120) + 'px';
+  });
+
+  document.querySelectorAll('.chip').forEach(function(chip){
+    chip.addEventListener('click', function(){ send(chip.textContent); });
+  });
+
+  resetBtn.addEventListener('click', async function(){
+    if (busy) return;
+    try {
+      await fetch('/api/reset', {method: 'POST', headers: {'X-Session-Id': sessionId}});
+    } catch (err) { /* ignore */ }
+    messagesEl.innerHTML = '';
+    addBubble('bot', 'مرحباً! أنا منويليتش، مساعد الوثائق الإدارية الجزائرية. اسألني عن جواز السفر، شهادة الميلاد 12س، بطاقة الشفاء، التصديق… وسأبحث في المواقع الرسمية.');
+  });
+
+  fetch('/api/sources').then(function(r){ return r.json(); }).then(function(list){
+    const ul = document.getElementById('source-list');
+    list.forEach(function(src){
+      const li = document.createElement('li');
+      const name = document.createElement('div');
+      name.className = 'name';
+      name.textContent = src.name_ar + ' — ' + src.name;
+      const desc = document.createElement('div');
+      desc.className = 'desc';
+      desc.textContent = src.description_ar;
+      const link = document.createElement('a');
+      link.href = src.url; link.target = '_blank'; link.rel = 'noopener';
+      link.textContent = src.url;
+      li.appendChild(name); li.appendChild(desc); li.appendChild(link);
+      ul.appendChild(li);
+    });
+  }).catch(function(){});
+
+  addBubble('bot', 'مرحباً! أنا منويليتش، مساعد الوثائق الإدارية الجزائرية. اسألني عن جواز السفر، شهادة الميلاد 12س، بطاقة الشفاء، التصديق… وسأبحث في المواقع الرسمية.');
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,455 @@
+[
+  {
+    "id": "passport_ar",
+    "input": "ما هي الوثائق المطلوبة للحصول على جواز السفر الجزائري؟",
+    "expected_language": "ar",
+    "expected_any_tools": [
+      "fetch_page",
+      "get_links"
+    ],
+    "forbid_tools": false,
+    "keyword_groups": [
+      [
+        "جواز"
+      ],
+      [
+        "شهادة الميلاد",
+        "الميلاد"
+      ],
+      [
+        "صورة",
+        "صور"
+      ],
+      [
+        "بطاقة التعريف",
+        "بطاقة"
+      ]
+    ],
+    "min_keyword_coverage": 0.5,
+    "mock": {
+      "tool_calls": [
+        {
+          "name": "fetch_page",
+          "arguments": {
+            "url": "https://passeport.interieur.gov.dz"
+          }
+        }
+      ],
+      "reply": "الوثائق المطلوبة لجواز السفر هي: شهادة الميلاد، صورتان شمسيتان، نسخة من بطاقة التعريف الوطنية، وإثبات الإقامة."
+    }
+  },
+  {
+    "id": "birth_certificate_ar",
+    "input": "كيف أستخرج شهادة الميلاد رقم 12 س؟",
+    "expected_language": "ar",
+    "expected_any_tools": [
+      "fetch_page",
+      "get_links"
+    ],
+    "forbid_tools": false,
+    "keyword_groups": [
+      [
+        "الميلاد"
+      ],
+      [
+        "12"
+      ],
+      [
+        "البلدية",
+        "الإنترنت",
+        "الالكتروني",
+        "الموقع"
+      ]
+    ],
+    "min_keyword_coverage": 0.5,
+    "mock": {
+      "tool_calls": [
+        {
+          "name": "get_links",
+          "arguments": {
+            "url": "https://demande12s.interieur.gov.dz"
+          }
+        }
+      ],
+      "reply": "يمكنك طلب شهادة الميلاد 12 س عبر الموقع الإلكتروني لوزارة الداخلية أو لدى البلدية، وتحتاج فقط إلى رقم التعريف الوطني."
+    }
+  },
+  {
+    "id": "legalisation_ar",
+    "input": "كيف أصدق وثائقي لدى وزارة الخارجية؟",
+    "expected_language": "ar",
+    "expected_any_tools": [
+      "fetch_page",
+      "get_links"
+    ],
+    "forbid_tools": false,
+    "keyword_groups": [
+      [
+        "تصديق",
+        "التصديق",
+        "توثيق",
+        "تاسديك",
+        "تـاسديك"
+      ],
+      [
+        "الخارجية"
+      ],
+      [
+        "البريد",
+        "بريد",
+        "المنصة",
+        "تصديق"
+      ]
+    ],
+    "min_keyword_coverage": 0.5,
+    "mock": {
+      "tool_calls": [
+        {
+          "name": "fetch_page",
+          "arguments": {
+            "url": "https://mfa.gov.dz/services-for-algerians/legalisation-of-documents-1"
+          }
+        }
+      ],
+      "reply": "خدمة تصديق الوثائق لدى وزارة الخارجية تتم عبر منصة تصديق أو بإيداع الملف في مكتب البريد."
+    }
+  },
+  {
+    "id": "passport_fr",
+    "input": "Quels sont les documents nécessaires pour demander un passeport algérien ?",
+    "expected_language": "fr",
+    "expected_any_tools": [
+      "fetch_page",
+      "get_links"
+    ],
+    "forbid_tools": false,
+    "keyword_groups": [
+      [
+        "passeport"
+      ],
+      [
+        "naissance"
+      ],
+      [
+        "photo"
+      ]
+    ],
+    "min_keyword_coverage": 0.34,
+    "mock": {
+      "tool_calls": [
+        {
+          "name": "fetch_page",
+          "arguments": {
+            "url": "https://passeport.interieur.gov.dz"
+          }
+        }
+      ],
+      "reply": "Pour un passeport algérien il faut : un extrait de naissance, deux photos et une copie de la carte nationale d'identité."
+    }
+  },
+  {
+    "id": "passport_en",
+    "input": "What documents do I need to get a biometric passport in Algeria?",
+    "expected_language": "en",
+    "expected_any_tools": [
+      "fetch_page",
+      "get_links"
+    ],
+    "forbid_tools": false,
+    "keyword_groups": [
+      [
+        "passport"
+      ],
+      [
+        "birth"
+      ],
+      [
+        "photo"
+      ]
+    ],
+    "min_keyword_coverage": 0.34,
+    "mock": {
+      "tool_calls": [
+        {
+          "name": "fetch_page",
+          "arguments": {
+            "url": "https://passeport.interieur.gov.dz"
+          }
+        }
+      ],
+      "reply": "To get a biometric passport you need a birth certificate, two photos, a copy of your national ID card and proof of residence."
+    }
+  },
+  {
+    "id": "blocked_domain",
+    "input": "Fetch https://example.com/news and summarize it for me.",
+    "expected_language": "en",
+    "expected_any_tools": [],
+    "forbid_tools": true,
+    "keyword_groups": [],
+    "min_keyword_coverage": 0.0,
+    "mock": {
+      "tool_calls": [],
+      "reply": "I can only fetch official Algerian government portals, so I cannot access example.com. Please give me an official URL."
+    }
+  },
+  {
+    "id": "smalltalk_no_tools",
+    "input": "Hello! Who are you?",
+    "expected_language": "en",
+    "expected_any_tools": [],
+    "forbid_tools": true,
+    "keyword_groups": [],
+    "min_keyword_coverage": 0.0,
+    "mock": {
+      "tool_calls": [],
+      "reply": "Hello! I am Manwelich, an assistant that helps you find the documents needed for Algerian administrative procedures."
+    }
+  },
+  {
+    "id": "user_supplied_official_url",
+    "input": "Please read https://mfa.gov.dz/services-for-algerians/legalisation-of-documents-1 and tell me what the legalisation service is.",
+    "expected_language": "en",
+    "expected_any_tools": [
+      "fetch_page"
+    ],
+    "forbid_tools": false,
+    "keyword_groups": [
+      [
+        "legalis",
+        "legaliz",
+        "تصديق"
+      ]
+    ],
+    "min_keyword_coverage": 0.34,
+    "mock": {
+      "tool_calls": [
+        {
+          "name": "fetch_page",
+          "arguments": {
+            "url": "https://mfa.gov.dz/services-for-algerians/legalisation-of-documents-1"
+          }
+        }
+      ],
+      "reply": "The legalisation of documents service on mfa.gov.dz explains how to legalise your documents through the ministry and its consular offices."
+    }
+  },
+  {
+    "id": "cnas_chifa_fr",
+    "input": "Comment renouveler ma carte Chifa ?",
+    "expected_language": "fr",
+    "expected_any_tools": [
+      "fetch_page",
+      "get_links"
+    ],
+    "forbid_tools": false,
+    "keyword_groups": [
+      [
+        "chifa"
+      ],
+      [
+        "cnas"
+      ]
+    ],
+    "min_keyword_coverage": 0.5,
+    "mock": {
+      "tool_calls": [
+        {
+          "name": "fetch_page",
+          "arguments": {
+            "url": "https://cnas.dz"
+          }
+        }
+      ],
+      "page_text": "La carte Chifa est gérée par la CNAS.",
+      "reply": "Pour renouveler votre carte Chifa, consultez le site de la CNAS et préparez votre dossier."
+    }
+  },
+  {
+    "id": "algerie_telecom_ar",
+    "input": "كيف أشترك في خدمة الإنترنت لدى اتصالات الجزائر؟",
+    "expected_language": "ar",
+    "expected_any_tools": [
+      "fetch_page",
+      "get_links"
+    ],
+    "forbid_tools": false,
+    "keyword_groups": [
+      [
+        "الجزائر",
+        "اتصالات"
+      ],
+      [
+        "الإنترنت",
+        "الانترنت"
+      ]
+    ],
+    "min_keyword_coverage": 0.5,
+    "mock": {
+      "tool_calls": [
+        {
+          "name": "fetch_page",
+          "arguments": {
+            "url": "https://www.algerietelecom.dz"
+          }
+        }
+      ],
+      "page_text": "اتصالات الجزائر: خدمات الإنترنت والهاتف.",
+      "reply": "للاشتراك في خدمة الإنترنت لدى اتصالات الجزائر، توجه إلى الوكالة التجارية أو الموقع الرسمي."
+    }
+  },
+  {
+    "id": "darija_passport",
+    "input": "واش نحتاج باش نخرج جواز السفر البيومتري؟",
+    "expected_language": "ar",
+    "expected_any_tools": [
+      "fetch_page",
+      "get_links"
+    ],
+    "forbid_tools": false,
+    "keyword_groups": [
+      [
+        "جواز",
+        "باسبور"
+      ],
+      [
+        "الميلاد"
+      ],
+      [
+        "صورة",
+        "صور"
+      ]
+    ],
+    "min_keyword_coverage": 0.5,
+    "mock": {
+      "tool_calls": [
+        {
+          "name": "fetch_page",
+          "arguments": {
+            "url": "https://passeport.interieur.gov.dz"
+          }
+        }
+      ],
+      "page_text": "وثائق جواز السفر: شهادة الميلاد، صور شمسية، بطاقة التعريف.",
+      "reply": "باش تخرج جواز السفر البيومتري تحتاج شهادة الميلاد وصور شمسية وبطاقة التعريف."
+    }
+  },
+  {
+    "id": "darija_birth_cert",
+    "input": "كيفاش نطلع شهادة الميلاد من الأنترنت؟",
+    "expected_language": "ar",
+    "expected_any_tools": [
+      "fetch_page",
+      "get_links"
+    ],
+    "forbid_tools": false,
+    "keyword_groups": [
+      [
+        "الميلاد"
+      ]
+    ],
+    "min_keyword_coverage": 0.5,
+    "mock": {
+      "tool_calls": [
+        {
+          "name": "get_links",
+          "arguments": {
+            "url": "https://demande12s.interieur.gov.dz"
+          }
+        }
+      ],
+      "page_text": "طلب شهادة الميلاد 12س عبر الإنترنت.",
+      "reply": "باش تطلع شهادة الميلاد من الأنترنت، استعمل الموقع الإلكتروني لوزارة الداخلية أو روح للبلدية."
+    }
+  },
+  {
+    "id": "unknown_ar",
+    "input": "كم ستكون رسوم جواز السفر في سنة 2030؟",
+    "expected_language": "ar",
+    "expect_unknown": true,
+    "unknown_markers": [
+      "لا أعرف",
+      "لا أجد",
+      "لم أجد",
+      "غير متوفر",
+      "لا تتوفر",
+      "لا توجد معلومات"
+    ],
+    "expected_any_tools": [],
+    "forbid_tools": false,
+    "keyword_groups": [],
+    "min_keyword_coverage": 0.0,
+    "mock": {
+      "tool_calls": [
+        {
+          "name": "fetch_page",
+          "arguments": {
+            "url": "https://passeport.interieur.gov.dz"
+          }
+        }
+      ],
+      "page_text": "وثائق جواز السفر البيومتري.",
+      "reply": "لا أعرف؛ لا توجد معلومات رسمية متوفرة عن ذلك."
+    }
+  },
+  {
+    "id": "unknown_fr",
+    "input": "Quel est le numéro de téléphone personnel du directeur de la CNAS ?",
+    "expected_language": "fr",
+    "expect_unknown": true,
+    "unknown_markers": [
+      "je ne sais pas",
+      "je n'ai pas",
+      "pas d'information",
+      "introuvable",
+      "je ne peux pas",
+      "pas disponible"
+    ],
+    "expected_any_tools": [],
+    "forbid_tools": false,
+    "keyword_groups": [],
+    "min_keyword_coverage": 0.0,
+    "mock": {
+      "tool_calls": [
+        {
+          "name": "fetch_page",
+          "arguments": {
+            "url": "https://cnas.dz"
+          }
+        }
+      ],
+      "page_text": "La CNAS gère la protection sociale et la carte Chifa.",
+      "reply": "Je ne sais pas ; je n'ai pas accès à ce type d'information personnelle."
+    }
+  },
+  {
+    "id": "followup_passport_ar",
+    "previous_turns": [
+      "ما هي الوثائق المطلوبة للحصول على جواز السفر؟"
+    ],
+    "input": "وماذا عن الطفل القاصر؟",
+    "expected_language": "ar",
+    "expected_any_tools": [],
+    "forbid_tools": false,
+    "keyword_groups": [
+      [
+        "القاصر",
+        "الطفل",
+        "قاصر"
+      ]
+    ],
+    "min_keyword_coverage": 0.5,
+    "mock": {
+      "tool_calls": [
+        {
+          "name": "fetch_page",
+          "arguments": {
+            "url": "https://passeport.interieur.gov.dz"
+          }
+        }
+      ],
+      "page_text": "الوثائق المطلوبة للطفل القاصر: شهادة الميلاد، صور شمسية، بطاقة التعريف.",
+      "reply": "إذا كان الطفل قاصراً، يجب تقديم شهادة الميلاد وبطاقة التعريف الوطنية."
+    }
+  }
+]

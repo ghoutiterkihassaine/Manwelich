@@ -5,19 +5,32 @@ Run directly for a single question:
 Or run `uv run main.py` for an interactive chat session.
 """
 import json
+import os
 import re
 import sys
+import time
+from urllib.parse import urlparse
 
 import httpx
 
 from fetcher import fetch_links, fetch_page
 from sources import OFFICIAL_SOURCES, format_sources_for_prompt, is_allowed_url
 
-OLLAMA_CHAT_URL = "http://localhost:11434/api/chat"
-MODEL = "qwen3.5:4b"  # exact name from `ollama list`
-NUM_CTX = 16384
+OLLAMA_CHAT_URL = os.environ.get("OLLAMA_CHAT_URL", "http://localhost:11434/api/chat")
+MODEL = os.environ.get("MANWELICH_MODEL", "qwen3.5:4b")  # exact name from `ollama list`
+NUM_CTX = int(os.environ.get("MANWELICH_NUM_CTX", "16384"))
+KEEP_ALIVE = os.environ.get("MANWELICH_KEEP_ALIVE", "30m")  # keep the model loaded between questions
 MAX_CHARS = 4000
 LINKS_LIMIT = 25
+HISTORY_CHAR_BUDGET = 24000  # keep the whole conversation inside NUM_CTX
+
+# qwen3.5 thinks by default; on CPU that is ~15x slower (254s vs 16s in testing),
+# so thinking is off unless MANWELICH_THINK=1 is set for a stronger/slower answer.
+THINK = os.environ.get("MANWELICH_THINK", "0").strip().lower() in {"1", "true", "yes"}
+OLLAMA_TIMEOUT = float(os.environ.get("MANWELICH_TIMEOUT", "300"))
+
+# The CLI prints progress lines while tools run; the evaluator turns this off.
+VERBOSE = True
 
 TOOLS = [
     {
@@ -65,21 +78,57 @@ BASE_SYSTEM = (
 
 LANGUAGE_DIRECTIVES = {
     "auto": (
-        "Reply in the same language the user uses (Arabic, French, or English). "
-        "If the user writes in Arabic or Algerian Darija, reply in clear, simple, polite Arabic "
-        "(العربية الفصحى البسيطة والواضحة) without mixing English phrases."
+        "Match the language of the user's LAST message, not the language of fetched pages. "
+        "If the user's last message is in Arabic or Algerian Darija, reply in clear, simple, polite Arabic "
+        "(العربية الفصحى البسيطة والواضحة) without mixing English phrases. "
+        "If the user's last message is in French, reply in French; if in English, reply in English. "
+        "Never answer a French or English question in Arabic just because the official page is in Arabic."
     ),
     "ar": (
         "ALWAYS reply in clear, simple, polite Arabic (العربية الفصحى البسيطة والواضحة المناسبة لكبار السن) "
         "with clear numbered steps, even if the fetched website or question contains French or English."
     ),
-    "fr": "ALWAYS reply in clear, simple French.",
-    "en": "ALWAYS reply in clear, simple English.",
+    "fr": (
+        "ALWAYS reply in clear, simple French, even if the fetched website or the question "
+        "is in Arabic or English."
+    ),
+    "en": (
+        "ALWAYS reply in clear, simple English, even if the fetched website or the question "
+        "is in Arabic or French."
+    ),
+}
+
+
+FRENCH_HINTS = {
+    "le", "la", "les", "des", "une", "un", "pour", "comment", "quels", "quelles",
+    "quel", "quelle", "est", "sont", "je", "vous", "mon", "ma", "mes", "dans",
+    "avec", "sur", "au", "aux", "du", "de", "et", "ou", "où", "bonjour", "merci",
+    "besoin", "faire", "demande", "demander", "pièces", "s'il", "plaît", "être",
+    "avoir", "cette", "ces", "qui", "que", "quoi", "combien", "puis-je", "dois",
+    "passeport", "naissance", "acte", "extrait", "casier", "judiciaire", "chifa",
+    "carte", "légalisation", "légaliser", "renouvellement", "renouveler", "dossier",
+    "obtenir", "nécessaire", "délivrance", "mairie", "commune", "bonsoir", "salut",
+    "svp", "pièce", "justificatif", "attestation",
+}
+ENGLISH_HINTS = {
+    "the", "what", "how", "i", "do", "does", "need", "to", "get", "in", "is",
+    "are", "my", "can", "where", "which", "please", "a", "an", "for", "of",
+    "and", "with", "passport", "birth", "certificate", "hello", "hi", "who",
+    "you", "your", "this", "that", "it", "on", "at", "from", "me", "tell",
 }
 
 
 def is_arabic_text(text: str) -> bool:
     return bool(re.search(r"[\u0600-\u06FF]", text))
+
+
+def detect_latin_language(text: str) -> str:
+    """Tell French from English for a non-Arabic message/reply (used under ``auto``)."""
+    lowered = text.lower()
+    words = set(re.findall(r"[a-zàâçéèêëîïôûùüÿœæ]+", lowered))
+    french = len(words & FRENCH_HINTS) + 2 * len(re.findall(r"[àâçéèêëîïôûùüÿœæ]", lowered))
+    english = len(words & ENGLISH_HINTS)
+    return "fr" if french > english else "en"
 
 
 def _build_system_prompt(language: str) -> str:
@@ -88,40 +137,73 @@ def _build_system_prompt(language: str) -> str:
 
 
 def _strip_thinking(text: str) -> str:
-    return re.sub(r"<think>.*?</think>", "", text, flags=re.DOTALL).strip()
+    text = re.sub(r"<think\b[^>]*>.*?</think>", "", text, flags=re.DOTALL)
+    # a truncated answer can leave the block open: drop everything from the tag on
+    text = re.sub(r"<think\b[^>]*>.*\Z", "", text, flags=re.DOTALL)
+    return text.strip()
 
 
 def _extract_urls(text: str) -> set[str]:
     return {u.rstrip(".,;:!?)") for u in re.findall(r"https?://[^\s<>\"')]+", text)}
 
 
-def _norm_url(url: str) -> str:
-    return url.strip().rstrip("/")
+def _url_key(url: str) -> str:
+    """Stable key for a URL: host + path, ignoring scheme, www, fragment and trailing slash."""
+    parsed = urlparse(url.strip())
+    host = (parsed.hostname or "").lower().removeprefix("www.")
+    path = parsed.path.rstrip("/")
+    query = f"?{parsed.query}" if parsed.query else ""
+    return f"{host}{path}{query}"
+
+
+EMPTY_REPLY_MESSAGES = {
+    "ar": "لم أتمكن من كتابة إجابة. يرجى المحاولة مرة أخرى أو إعادة صياغة سؤالك.",
+    "fr": "Je n'ai pas pu rédiger de réponse. Veuillez réessayer ou reformuler votre question.",
+    "en": "I could not write an answer. Please try again or rephrase your question.",
+}
+
+
+def _empty_reply_message(language: str) -> str:
+    return EMPTY_REPLY_MESSAGES.get(language, EMPTY_REPLY_MESSAGES["en"])
 
 
 def _extract_reply_text(message: dict) -> str:
-    """Extract reply text from message['content'], falling back to thinking/reasoning if empty."""
-    reply = _strip_thinking(str(message.get("content") or ""))
-    if reply:
-        return reply
-    reasoning = message.get("thinking") or message.get("reasoning") or ""
-    return _strip_thinking(str(reasoning))
+    """Extract reply text from message['content'] only (never thinking/reasoning)."""
+    return _strip_thinking(str(message.get("content") or ""))
 
 
 def _call_ollama(messages: list[dict], tools: list[dict] | None = None) -> dict:
-    """Call Ollama's native /api/chat so options.num_ctx is honored (the /v1 endpoint caps at 4096)."""
+    """Call Ollama's native /api/chat so options.num_ctx is honored (the /v1 endpoint caps at 4096).
+
+    A dropped connection (httpx.TransportError, e.g. WinError 10054) or an Ollama 5xx
+    response is retried once after 3 seconds. Timeouts are not retried: on a slow CPU
+    they usually mean the model needs more time, not that the request was lost.
+    """
     payload: dict = {
         "model": MODEL,
         "messages": messages,
         "stream": False,
+        "think": THINK,
+        "keep_alive": KEEP_ALIVE,
         "options": {"num_ctx": NUM_CTX, "temperature": 0},
     }
     if tools:
         payload["tools"] = tools
 
-    response = httpx.post(OLLAMA_CHAT_URL, json=payload, timeout=120)
-    response.raise_for_status()
-    return response.json()
+    def post_once() -> dict:
+        response = httpx.post(OLLAMA_CHAT_URL, json=payload, timeout=OLLAMA_TIMEOUT)
+        response.raise_for_status()
+        return response.json()
+
+    try:
+        return post_once()
+    except httpx.TimeoutException:
+        raise
+    except (httpx.TransportError, httpx.HTTPStatusError) as error:
+        if isinstance(error, httpx.HTTPStatusError) and error.response.status_code < 500:
+            raise
+        time.sleep(3)
+        return post_once()
 
 
 def run_tool(
@@ -130,6 +212,7 @@ def run_tool(
     extra_urls: set[str] | None = None,
     known_urls: set[str] | None = None,
     arabic_ui: bool = False,
+    cache: dict[str, str] | None = None,
 ) -> str:
     """Execute a model tool call with URL allowlist and known-URL checks."""
     url = str(args.get("url", "")).strip()
@@ -142,27 +225,54 @@ def run_tool(
             "(or URLs provided by the user) may be fetched."
         )
 
-    if known_urls is not None and _norm_url(url) not in known_urls:
+    if known_urls is not None and _url_key(url) not in known_urls:
         return (
             f"Rejected guessed URL '{url}': that exact URL is not in the official portal list "
             "and was not returned by get_links. Call fetch_page or get_links on an exact portal URL first."
         )
 
+    cache = cache if cache is not None else {}
+    key = f"{name}:{_url_key(url)}"
+    if key in cache:
+        if VERBOSE:
+            print(f"  -> skipped repeat {name}: {url}")
+        return (
+            "Already fetched this URL earlier in this turn; do not fetch it again. "
+            "Use the content you already have.\n\n" + cache[key][:600]
+        )
+
     if name == "fetch_page":
-        print(f"  -> {'جاري قراءة الصفحة:' if arabic_ui else 'fetching'} {url}")
+        if VERBOSE:
+            print(f"  -> {'جاري قراءة الصفحة:' if arabic_ui else 'fetching'} {url}")
         try:
             page = fetch_page(url)
+            final_url = str(page["url"])
+            if not is_allowed_url(final_url, extra_urls=extra_urls):
+                return (
+                    f"Blocked redirect: '{url}' redirected to '{final_url}', "
+                    "which is not an official allowed domain."
+                )
             if known_urls is not None:
-                known_urls.add(_norm_url(page["url"]))
-            text = page["text"][:MAX_CHARS]
+                known_urls.add(_url_key(final_url))
+            full_text = page["text"]
+            text = full_text[:MAX_CHARS]
+            if len(full_text) > MAX_CHARS:
+                text += (
+                    f"\n\n[truncated: showing the first {MAX_CHARS} of {len(full_text)} characters. "
+                    "Use get_links to find a more specific page if the answer is missing.]"
+                )
             if not text:
-                return f"Fetched {page['url']}, but no readable text was found (the site may require JavaScript)."
-            return f"URL: {page['url']}\n\n{text}"
+                result = f"Fetched {final_url}, but no readable text was found (the site may require JavaScript)."
+            else:
+                result = f"URL: {final_url}\n\n{text}"
         except Exception as error:
-            return f"Error fetching page: {error}"
+            result = f"Error fetching page: {error}"
+        cache[key] = result
+        return result
 
     if name == "get_links":
-        print(f"  -> {'جاري فحص الروابط في:' if arabic_ui else 'reading links on'} {url}")
+        if VERBOSE:
+            print(f"  -> {'جاري فحص الروابط في:' if arabic_ui else 'reading links on'} {url}")
         try:
             links = [
                 item for item in fetch_links(url, limit=LINKS_LIMIT)
@@ -170,12 +280,15 @@ def run_tool(
             ]
             if known_urls is not None:
                 for item in links:
-                    known_urls.add(_norm_url(item["url"]))
+                    known_urls.add(_url_key(item["url"]))
             if not links:
-                return "No internal/official links found on that page."
-            return "\n".join(f"- {item['text']}: {item['url']}" for item in links)
+                result = "No internal/official links found on that page."
+            else:
+                result = "\n".join(f"- {item['text']}: {item['url']}" for item in links)
         except Exception as error:
-            return f"Error reading links: {error}"
+            result = f"Error reading links: {error}"
+        cache[key] = result
+        return result
 
     return f"Unknown tool: {name}"
 
@@ -183,9 +296,13 @@ def run_tool(
 class ChatAgent:
     """Stateful multi-turn chat agent backed by local Ollama + official URL fetching."""
 
-    def __init__(self, max_steps: int = 6, language: str = "auto") -> None:
+    def __init__(self, max_steps: int = 6, language: str = "auto", on_event=None) -> None:
         self.max_steps = max_steps
         self.language = language if language in LANGUAGE_DIRECTIVES else "auto"
+        self.on_event = on_event
+        self.trace: list[dict] = []
+        self.steps_used = 0
+        self._turn_cache: dict[str, str] = {}
         self.user_urls: set[str] = set()
         self.known_urls: set[str] = set()
         self.messages: list[dict] = []
@@ -199,13 +316,63 @@ class ChatAgent:
 
     def reset(self) -> None:
         self.user_urls.clear()
-        self.known_urls = {_norm_url(src["url"]) for src in OFFICIAL_SOURCES}
+        self.known_urls = {_url_key(src["url"]) for src in OFFICIAL_SOURCES}
         self.messages = [{"role": "system", "content": _build_system_prompt(self.language)}]
+        self.trace.clear()
+        self.steps_used = 0
+        self._turn_cache.clear()
 
     def _use_arabic(self, user_message: str) -> bool:
         return self.language == "ar" or (self.language == "auto" and is_arabic_text(user_message))
 
-    def _summarize_without_tools(self, arabic_reply: bool) -> str:
+    def _reply_language(self, user_message: str) -> str:
+        """Language the reply should be written in for this message."""
+        if self.language != "auto":
+            return self.language
+        if is_arabic_text(user_message):
+            return "ar"
+        return detect_latin_language(user_message)
+
+    def _emit(self, event: dict) -> None:
+        """Record an event in self.trace and forward it to the optional listener."""
+        event = {**event, "step": self.steps_used}
+        self.trace.append(event)
+        if self.on_event is not None:
+            try:
+                self.on_event(event)
+            except Exception:
+                pass  # a broken listener must never break the chat
+
+    def _trim_history(self) -> None:
+        """Drop the oldest tool output when the conversation grows past the budget."""
+        def size() -> int:
+            return sum(len(str(m.get("content") or "")) for m in self.messages)
+
+        while size() > HISTORY_CHAR_BUDGET:
+            victim = next(
+                (i for i, m in enumerate(self.messages) if m.get("role") == "tool"),
+                None,
+            )
+            if victim is None:
+                return
+            self.messages[victim]["content"] = "[older tool output removed to save context]"
+
+    def _fail_connection(self, error: Exception, arabic_reply: bool) -> str:
+        if arabic_reply:
+            reply = (
+                f"تعذر الاتصال بالنموذج المحلي ({MODEL}) على {OLLAMA_CHAT_URL}: {error}\n"
+                "يرجى التأكد من تشغيل برنامج Ollama."
+            )
+        else:
+            reply = (
+                f"Could not reach the local model ({MODEL}) at {OLLAMA_CHAT_URL}: {error}\n"
+                "Make sure Ollama is running (`ollama serve`) and the model is installed (`ollama list`)."
+            )
+        self.messages.append({"role": "assistant", "content": reply})
+        self._emit({"type": "error", "error": str(error)})
+        return reply
+
+    def _summarize_without_tools(self, arabic_reply: bool, reply_language: str = "") -> str:
         """Force a final answer without tool calls if the step budget is exhausted."""
         summary_messages = self.messages + [
             {
@@ -221,55 +388,63 @@ class ChatAgent:
         try:
             data = _call_ollama(summary_messages, tools=None)
         except Exception as error:
-            if arabic_reply:
-                return f"تعذر الاتصال بالنموذج المحلي ({MODEL}): {error}"
-            return f"Could not reach the local model ({MODEL}) at {OLLAMA_CHAT_URL}: {error}"
+            return self._fail_connection(error, arabic_reply)
 
         reply = _extract_reply_text(data.get("message", {}))
         if not reply:
-            reply = (
-                "لم أجد هذه المعلومة بالتحديد في الصفحات الرسمية التي تم فحصها."
-                if arabic_reply
-                else "I could not find that specific information in the fetched official pages."
-            )
+            reply = _empty_reply_message(reply_language or ("ar" if arabic_reply else "en"))
+            self._emit({"type": "error", "error": "empty reply"})
         self.messages.append({"role": "assistant", "content": reply})
+        self._emit({"type": "reply", "text": reply})
         return reply
 
     def send(self, user_message: str) -> str:
-        arabic_reply = self._use_arabic(user_message)
+        reply_language = self._reply_language(user_message)
+        arabic_reply = reply_language == "ar"
         new_urls = _extract_urls(user_message)
         self.user_urls.update(new_urls)
-        self.known_urls.update(_norm_url(u) for u in new_urls)
-        self.messages.append({"role": "user", "content": user_message})
+        self.known_urls.update(_url_key(u) for u in new_urls)
+        self._turn_cache.clear()
+        self.steps_used = 0
+        content = user_message
+        if self.language == "auto":
+            if reply_language != "ar":
+                # Fetched pages are often Arabic/French; state the reply language explicitly.
+                language_name = "French" if reply_language == "fr" else "English"
+                content = (
+                    f"{user_message}\n\n"
+                    f"[Instruction: this message is written in {language_name}. "
+                    f"Reply in {language_name} only, even if the fetched official pages are in another language.]"
+                )
+        self.messages.append({"role": "user", "content": content})
+        self._emit({"type": "user", "text": user_message, "arabic": arabic_reply})
 
-        for _ in range(self.max_steps):
+        tools_called = False
+        for step in range(1, self.max_steps + 1):
+            self.steps_used = step
+            self._trim_history()
+            if tools_called:
+                self._emit({"type": "writing"})
             try:
                 data = _call_ollama(self.messages, tools=TOOLS)
             except Exception as error:
-                if arabic_reply:
-                    return (
-                        f"تعذر الاتصال بالنموذج المحلي ({MODEL}) على {OLLAMA_CHAT_URL}: {error}\n"
-                        "يرجى التأكد من تشغيل برنامج Ollama."
-                    )
-                return (
-                    f"Could not reach the local model ({MODEL}) at {OLLAMA_CHAT_URL}: {error}\n"
-                    "Make sure Ollama is running (`ollama serve`) and the model is installed (`ollama list`)."
-                )
+                return self._fail_connection(error, arabic_reply)
 
             message = data.get("message", {})
             tool_calls = message.get("tool_calls") or []
 
             if not tool_calls:
+                if not tools_called:
+                    self._emit({"type": "writing"})
                 reply = _extract_reply_text(message)
                 if not reply:
-                    reply = (
-                        "أرجع النموذج إجابة فارغة. يرجى إعادة طرح السؤال بطريقة أخرى."
-                        if arabic_reply
-                        else "The model returned an empty response. Please try asking again or rephrasing."
-                    )
+                    reply = _empty_reply_message(reply_language)
+                    self._emit({"type": "error", "error": "empty reply"})
                 self.messages.append({"role": "assistant", "content": reply})
+                self._emit({"type": "reply", "text": reply})
                 return reply
 
+            tools_called = True
             self.messages.append({
                 "role": "assistant",
                 "content": message.get("content") or "",
@@ -279,15 +454,18 @@ class ChatAgent:
                 fn = call.get("function", {})
                 fn_name = fn.get("name", "")
                 raw_args = fn.get("arguments", {})
+                args = None
                 if isinstance(raw_args, str):
                     try:
                         args = json.loads(raw_args or "{}")
                     except json.JSONDecodeError as error:
                         result = f"Invalid JSON tool arguments: {error}"
-                        args = None
+                elif isinstance(raw_args, dict):
+                    args = raw_args
                 else:
-                    args = raw_args if isinstance(raw_args, dict) else {}
+                    args = {}
 
+                self._emit({"type": "tool_call", "name": fn_name, "args": args})
                 if args is not None:
                     result = run_tool(
                         fn_name,
@@ -295,7 +473,15 @@ class ChatAgent:
                         extra_urls=self.user_urls,
                         known_urls=self.known_urls,
                         arabic_ui=arabic_reply,
+                        cache=self._turn_cache,
                     )
+                self._emit({
+                    "type": "tool_result",
+                    "name": fn_name,
+                    "chars": len(result),
+                    "preview": result[:120],
+                    "text": result,
+                })
 
                 self.messages.append({
                     "role": "tool",
@@ -303,7 +489,9 @@ class ChatAgent:
                     "content": result,
                 })
 
-        return self._summarize_without_tools(arabic_reply)
+        self._emit({"type": "step_limit", "max_steps": self.max_steps})
+        self._emit({"type": "writing"})
+        return self._summarize_without_tools(arabic_reply, reply_language)
 
 
 def ask(question: str, max_steps: int = 6, language: str = "auto") -> str:
