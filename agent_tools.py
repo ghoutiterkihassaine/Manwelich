@@ -504,3 +504,5 @@ if __name__ == "__main__":
         print('Usage: uv run agent_tools.py "your question"')
         sys.exit(1)
     print(ask(sys.argv[1]))
+#hi guys
+#wtf is this github
