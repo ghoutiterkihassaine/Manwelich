@@ -1,6 +1,8 @@
 """Official Algerian administrative portals and URL allowlist."""
 from urllib.parse import urlparse
 
+from catalog import extra_allowed_domains
+
 OFFICIAL_SOURCES: list[dict[str, str]] = [
     {
         "name": "Dzair Digital Services",
@@ -102,7 +104,11 @@ ALLOWED_DOMAINS: tuple[str, ...] = (
     "mjustice.gov.dz",
     "poste.dz",
     "joradp.dz",
+    "gov.dz",  # any official Algerian government site (ministries, agencies)
 )
+
+# Every portal added to catalog.py is allowed automatically.
+ALLOWED_DOMAINS = ALLOWED_DOMAINS + extra_allowed_domains()
 
 
 def _normalize_host(url: str) -> str:

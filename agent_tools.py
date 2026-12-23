@@ -15,6 +15,7 @@ import httpx
 
 from fetcher import fetch_links, fetch_page
 from sources import OFFICIAL_SOURCES, format_sources_for_prompt, is_allowed_url
+from catalog import find_sources, format_matches
 
 OLLAMA_CHAT_URL = os.environ.get("OLLAMA_CHAT_URL", "http://localhost:11434/api/chat")
 MODEL = os.environ.get("MANWELICH_MODEL", "qwen3.5:4b")  # exact name from `ollama list`
@@ -32,7 +33,27 @@ OLLAMA_TIMEOUT = float(os.environ.get("MANWELICH_TIMEOUT", "300"))
 # The CLI prints progress lines while tools run; the evaluator turns this off.
 VERBOSE = True
 
+FIND_SOURCE_TOOL = {
+    "type": "function",
+    "function": {
+        "name": "find_official_source",
+        "description": (
+            "Find the official website page(s) for an administrative topic "
+            "(for example: passport, birth certificate, taxes, Chifa card, legalisation, housing). "
+            "Call this first, then call fetch_page on one of the URLs it returns."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "topic": {"type": "string", "description": "The topic of the question, in the user's own words"}
+            },
+            "required": ["topic"],
+        },
+    },
+}
+
 TOOLS = [
+    FIND_SOURCE_TOOL,
     {
         "type": "function",
         "function": {
@@ -65,10 +86,15 @@ BASE_SYSTEM = (
     "You have access to these official portals:\n"
     f"{format_sources_for_prompt()}\n\n"
     "Rules:\n"
-    "- When the user asks about a procedure, choose 1 or 2 relevant official URL(s) above "
-    "(or any URL the user gives you) and call fetch_page.\n"
+    "- You help with ANY Algerian administrative procedure (civil status, passport and ID, legalisation, taxes, "
+    "social security, justice, housing, employment, telecoms, education, business...), not only passports.\n"
+    "- When the user asks about a procedure, FIRST call find_official_source with the topic of the question "
+    "(do not call any tool for greetings or small talk). It returns the official page(s) to read.\n"
+    "- Then call fetch_page on one of the exact URLs it returned, or on any URL the user gives you.\n"
+    "- If find_official_source finds nothing, do NOT guess a website: say clearly that this topic is not in your "
+    "list of official sources yet, and name the topics you do cover.\n"
     "- NEVER guess or invent URL paths (such as adding /Ar/default.aspx to another domain). "
-    "Only fetch exact URLs from the list above, URLs given by the user, or exact URLs returned by get_links.\n"
+    "Only fetch exact URLs from the list above, URLs given by the user, URLs returned by find_official_source, or exact URLs returned by get_links.\n"
     "- If a portal page is just a menu or lacks the details, call get_links on it and then fetch_page on the relevant subpage.\n"
     "- Do not keep fetching unrelated portals. If after 2-3 fetches the information is not on the site, stop calling tools and explain clearly what you checked and what was or was not found.\n"
     "- Answer ONLY from the fetched text. Never invent procedures, fees, or documents.\n"
@@ -215,6 +241,13 @@ def run_tool(
     cache: dict[str, str] | None = None,
 ) -> str:
     """Execute a model tool call with URL allowlist and known-URL checks."""
+    if name == "find_official_source":
+        topic = str(args.get("topic", "")).strip()
+        matches = find_sources(topic)
+        if known_urls is not None:  # the URLs it returns may be fetched afterwards
+            known_urls.update(_url_key(match["url"]) for match in matches)
+        return format_matches(matches, topic)
+
     url = str(args.get("url", "")).strip()
     if not url:
         return "Error: 'url' argument is required."
