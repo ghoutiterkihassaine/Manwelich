@@ -16,7 +16,7 @@ from urllib.parse import urlparse
 
 import agent_tools
 from agent_tools import ChatAgent, is_arabic_text
-from extractor import extract_procedure
+from extract_save import extract_and_save
 from fetcher import fetch_page
 from sources import OFFICIAL_SOURCES
 from terminal_text import ArabicTerminal, terminal_prompt
@@ -94,47 +94,6 @@ def _ui_text(language: str, arabic: str, french: str, english: str) -> str:
     if language == "fr":
         return french
     return english
-
-
-def extract_and_save(url: str) -> None:
-    """Fetch one URL, extract a structured Procedure, and save it under data/."""
-    print(f"Fetching {url}")
-    try:
-        page = fetch_page(url)
-    except Exception as error:
-        print(f"Failed to fetch {url}: {error}")
-        return
-
-    print(f"Got {len(page['text'])} characters of text")
-    if len(page["text"]) < 200:
-        print("Very little text: this page probably loads its content with JavaScript.")
-        print("We'll handle those later with Playwright. Try another page for now.")
-        return
-
-    try:
-        procedure = extract_procedure(page["text"])
-    except Exception as error:
-        print(f"Extraction error (check that Ollama is running): {error}")
-        return
-
-    if procedure is None:
-        print("Extraction failed after retries.")
-        return
-
-    record = {
-        "source_url": page["url"],
-        "fetched_at": page["fetched_at"],
-        "content_hash": page["content_hash"],
-        "status": "pending_review",  # a human must approve before the app uses it
-        "procedure": procedure.model_dump(),
-    }
-
-    out_dir = Path("data")
-    out_dir.mkdir(exist_ok=True)
-    name = page["content_hash"][:12]
-    (out_dir / f"{name}.json").write_text(json.dumps(record, ensure_ascii=False, indent=2), encoding="utf-8")
-    (out_dir / f"{name}.txt").write_text(page["text"], encoding="utf-8")
-    print(f"Saved data/{name}.json (and the raw page text in data/{name}.txt)")
 
 
 def _print_sources(ui_lang: str) -> None:
