@@ -1,0 +1,27 @@
+{
+  "schema_version": 2,
+  "source_url": "https://passeport.interieur.gov.dz/Ar/Accueil/BaBou",
+  "fetched_at": "2026-12-24T12:08:47.755740+00:00",
+  "extracted_at": "2026-12-24T12:09:12.181605+00:00",
+  "content_hash": "300b9f0f0b9428dd20bcd379c60a5145529d763894e524ea1614aa3ac1c174a6",
+  "model": "qwen3.5:4b",
+  "page_chars": 893,
+  "status": "pending_review",
+  "warnings": [],
+  "procedure": {
+    "title": null,
+    "administration": null,
+    "required_documents": [],
+    "who_must_be_present": null,
+    "fees": null,
+    "processing_time": null,
+    "available_online": true,
+    "online_link": null,
+    "steps": [
+      "ملء وطباعة إستمارة الطلب",
+      "تحميل الصورة الرقمية البيومترية",
+      "إختيار مركز إلتقاط المعلومات و أخذ موعد لإيداع ملف طلب جواز سفرك البيومتري"
+    ],
+    "special_cases": []
+  }
+}
