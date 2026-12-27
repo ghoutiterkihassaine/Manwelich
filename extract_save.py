@@ -8,13 +8,12 @@ from pathlib import Path
 
 import extractor
 from fetcher import fetch_page
+from knowledge import DATA_DIR  # the data/ folder, always next to the code
 from schema import SCHEMA_VERSION
-
-DATA_DIR = Path(__file__).resolve().parent / "data"  # always next to the code, wherever you run it from
 
 
 def extract_and_save(url: str) -> Path | None:
-    """Fetch one URL, extract a structured Procedure, and save it under data/. Returns the JSON path."""
+    """Fetch one URL, extract a structured Procedure, and save it in the knowledge/ folder. Returns the JSON path."""
     print(f"Fetching {url}")
     try:
         page = fetch_page(url)
@@ -60,7 +59,7 @@ def extract_and_save(url: str) -> Path | None:
     json_path.write_text(json.dumps(record, ensure_ascii=False, indent=2), encoding="utf-8")
     (DATA_DIR / f"{name}.txt").write_text(page["text"], encoding="utf-8")  # raw text, to compare while reviewing
 
-    print(f"Saved data/{name}.json (and the raw page text in data/{name}.txt)")
+    print(f"Saved {DATA_DIR.name}/{name}.json (and the raw page text in {DATA_DIR.name}/{name}.txt)")
     if warnings:
         print(f"{len(warnings)} warning(s) to check during review:")
         for warning in warnings:
