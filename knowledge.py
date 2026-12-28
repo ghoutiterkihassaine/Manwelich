@@ -68,6 +68,17 @@ def approved_records(data_dir: Path | None = None) -> list[dict]:
     return list(latest.values())
 
 
+def find_approved(source_url: str, data_dir: Path | None = None) -> tuple[Path, dict] | None:
+    """The most recently reviewed approved record (path and content) of this official page, if any."""
+    key = _site(source_url)
+    best: tuple[Path, dict] | None = None
+    for path, record in load_records(data_dir):
+        if record.get("status") == APPROVED and _site(str(record.get("source_url", ""))) == key:
+            if best is None or _stamp(record) >= _stamp(best[1]):
+                best = (path, record)
+    return best
+
+
 def search_verified(query: str, limit: int = 2, data_dir: Path | None = None) -> list[dict]:
     """Approved records whose reviewer-chosen keywords match the question (best match first)."""
     scored = []
@@ -143,6 +154,10 @@ def format_record(record: dict, today: date | None = None) -> str:
     if procedure.get("special_cases"):
         lines.append("Special cases:")
         lines += [f"- {case}" for case in procedure["special_cases"]]
+    notes = record.get("community_notes") or []
+    if notes:
+        lines.append("Reported by users (NOT official, not verified against the official site; always say so if you mention it):")
+        lines += [f"- {note.get('text')}" for note in notes[-5:]]
     return "\n".join(lines)
 
 
@@ -156,6 +171,7 @@ def format_verified(records: list[dict], topic: str = "") -> str:
     blocks = [format_record(record) for record in records]
     blocks.append(
         "RULES: answer ONLY from the record above. Anything marked (not stated) is unknown: say you do not know, "
-        "never guess it. Give the source URL and the date the team reviewed it."
+        "never guess it. If you mention a user report, say clearly that it is a user report and not official "
+        "information. Give the source URL and the date the team reviewed it."
     )
     return "\n\n".join(blocks)

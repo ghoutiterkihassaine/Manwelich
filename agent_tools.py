@@ -16,6 +16,7 @@ import httpx
 from fetcher import fetch_links, fetch_page
 from sources import OFFICIAL_SOURCES, format_sources_for_prompt, is_allowed_url
 from catalog import find_sources, format_matches
+from knowledge import format_verified, search_verified
 
 OLLAMA_CHAT_URL = os.environ.get("OLLAMA_CHAT_URL", "http://localhost:11434/api/chat")
 MODEL = os.environ.get("MANWELICH_MODEL", "qwen3.5:4b")  # exact name from `ollama list`
@@ -33,6 +34,24 @@ OLLAMA_TIMEOUT = float(os.environ.get("MANWELICH_TIMEOUT", "300"))
 # The CLI prints progress lines while tools run; the evaluator turns this off.
 VERBOSE = True
 
+LOOKUP_TOOL = {
+    "type": "function",
+    "function": {
+        "name": "lookup_verified_procedure",
+        "description": (
+            "Look up a procedure that the team already checked against the official site (a verified record). "
+            "Call this FIRST for any question about a procedure. If it returns a record, answer only from it."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "topic": {"type": "string", "description": "The topic of the question, in the user's own words"}
+            },
+            "required": ["topic"],
+        },
+    },
+}
+
 FIND_SOURCE_TOOL = {
     "type": "function",
     "function": {
@@ -40,7 +59,7 @@ FIND_SOURCE_TOOL = {
         "description": (
             "Find the official website page(s) for an administrative topic "
             "(for example: passport, birth certificate, taxes, Chifa card, legalisation, housing). "
-            "Call this first, then call fetch_page on one of the URLs it returns."
+            "Call this when lookup_verified_procedure has no record, then call fetch_page on one of the URLs it returns."
         ),
         "parameters": {
             "type": "object",
@@ -53,6 +72,7 @@ FIND_SOURCE_TOOL = {
 }
 
 TOOLS = [
+    LOOKUP_TOOL,
     FIND_SOURCE_TOOL,
     {
         "type": "function",
@@ -88,9 +108,13 @@ BASE_SYSTEM = (
     "Rules:\n"
     "- You help with ANY Algerian administrative procedure (civil status, passport and ID, legalisation, taxes, "
     "social security, justice, housing, employment, telecoms, education, business...), not only passports.\n"
-    "- When the user asks about a procedure, FIRST call find_official_source with the topic of the question "
-    "(do not call any tool for greetings or small talk). It returns the official page(s) to read.\n"
-    "- Then call fetch_page on one of the exact URLs it returned, or on any URL the user gives you.\n"
+    "- When the user asks about a procedure, FIRST call lookup_verified_procedure with the topic of the question "
+    "(do not call any tool for greetings or small talk). If it returns a record, answer ONLY from that record: "
+    "the team checked it against the official site. Give its source URL and the date it was verified, "
+    "and repeat its warning if it has one.\n"
+    "- If it returns no record, call find_official_source, then fetch_page on one of the exact URLs it returned, "
+    "or on any URL the user gives you. Tell the user this information comes from the live official page "
+    "and was not reviewed by the team yet.\n"
     "- If find_official_source finds nothing, do NOT guess a website: say clearly that this topic is not in your "
     "list of official sources yet, and name the topics you do cover.\n"
     "- NEVER guess or invent URL paths (such as adding /Ar/default.aspx to another domain). "
@@ -241,6 +265,10 @@ def run_tool(
     cache: dict[str, str] | None = None,
 ) -> str:
     """Execute a model tool call with URL allowlist and known-URL checks."""
+    if name == "lookup_verified_procedure":
+        topic = str(args.get("topic", "")).strip()
+        return format_verified(search_verified(topic), topic)
+
     if name == "find_official_source":
         topic = str(args.get("topic", "")).strip()
         matches = find_sources(topic)

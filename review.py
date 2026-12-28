@@ -119,6 +119,9 @@ def check_all(data_dir: Path | None = None) -> list[str]:
         if not path.with_suffix(".txt").exists():
             problems.append(f"{path.name}: approved, but its page text file (.txt) is missing")
             continue
+        for note in record.get("community_notes") or []:
+            if not isinstance(note, dict) or not note.get("text") or not note.get("approved_by"):
+                problems.append(f"{path.name}: a user note has no text or no reviewer name")
         accepted = set(record.get("accepted_warnings") or [])
         for warning in warnings:
             if warning not in accepted:

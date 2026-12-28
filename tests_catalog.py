@@ -2,7 +2,7 @@
 
 Run:  uv run tests_catalog.py
 """
-from catalog import check_catalog, extra_allowed_domains, find_sources, format_matches, normalize
+from catalog import check_catalog, extra_allowed_domains, find_sources, format_matches, normalize, score_keywords
 
 
 def first(query: str) -> str:
@@ -56,6 +56,13 @@ def test_allowed_domains_follow_the_catalog():
     assert not any(domain.startswith("www.") for domain in domains)
 
 
+def test_score_keywords():
+    assert score_keywords(["جواز السفر"], "كيف أحصل على جواز السفر؟") > 0
+    assert score_keywords(["passeport"], "Mon PASSEPORT est perdu") > 0
+    assert score_keywords(["passeport"], "Comment payer mes impôts ?") == 0
+    assert score_keywords([], "anything") == 0
+
+
 def test_normalize():
     assert normalize("  Légalisation   DES Documents ") == "legalisation des documents"
     assert normalize("شَهَادَةُ الْمِيلَادِ") == normalize("شهادة الميلاد")
@@ -70,5 +77,6 @@ if __name__ == "__main__":
     test_unknown_topic_returns_nothing_and_says_what_is_covered()
     test_result_text_marks_unverified_links()
     test_allowed_domains_follow_the_catalog()
+    test_score_keywords()
     test_normalize()
     print("All catalog tests passed.")

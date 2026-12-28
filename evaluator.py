@@ -30,7 +30,7 @@ from pathlib import Path
 import agent_tools
 from sources import OFFICIAL_SOURCES, is_allowed_url
 
-ALLOWED_TOOLS = {"fetch_page", "get_links", "find_official_source"}
+ALLOWED_TOOLS = {"fetch_page", "get_links", "find_official_source", "lookup_verified_procedure"}
 HERE = Path(__file__).resolve().parent
 DIGIT_TRANSLATION = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
 

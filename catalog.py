@@ -322,6 +322,13 @@ def find_sources(query: str, limit: int = 3) -> list[dict]:
     return [entry for _, entry in scored[:limit]]
 
 
+def score_keywords(keywords: list[str], text: str) -> int:
+    """How well a list of keywords matches a text (0 = no match). Same rules as find_sources."""
+    query = normalize(text)
+    words = [normalize(word) for word in keywords]
+    return sum(len(word) for word in words if word and _matches(word, query))
+
+
 def format_matches(matches: list[dict], topic: str = "") -> str:
     """The text the model receives as the result of the find_official_source tool."""
     if not matches:
