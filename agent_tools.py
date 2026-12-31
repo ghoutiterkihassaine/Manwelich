@@ -14,12 +14,13 @@ from urllib.parse import urlparse
 import httpx
 
 from fetcher import fetch_links, fetch_page
+from llm import gemini_chat, model_name, use_gemini
 from sources import OFFICIAL_SOURCES, format_sources_for_prompt, is_allowed_url
 from catalog import find_sources, format_matches
 from knowledge import format_verified, search_verified
 
 OLLAMA_CHAT_URL = os.environ.get("OLLAMA_CHAT_URL", "http://localhost:11434/api/chat")
-MODEL = os.environ.get("MANWELICH_MODEL", "qwen3.5:4b")  # exact name from `ollama list`
+MODEL = model_name()  # chosen in llm.py: the Gemini model, or the Ollama model from `ollama list`
 NUM_CTX = int(os.environ.get("MANWELICH_NUM_CTX", "16384"))
 KEEP_ALIVE = os.environ.get("MANWELICH_KEEP_ALIVE", "30m")  # keep the model loaded between questions
 MAX_CHARS = 4000
@@ -229,6 +230,9 @@ def _call_ollama(messages: list[dict], tools: list[dict] | None = None) -> dict:
     response is retried once after 3 seconds. Timeouts are not retried: on a slow CPU
     they usually mean the model needs more time, not that the request was lost.
     """
+    if use_gemini():  # the Gemini API (Google) answers instead of the local Ollama model: see llm.py
+        return gemini_chat(messages, tools)
+
     payload: dict = {
         "model": MODEL,
         "messages": messages,
@@ -419,6 +423,15 @@ class ChatAgent:
             self.messages[victim]["content"] = "[older tool output removed to save context]"
 
     def _fail_connection(self, error: Exception, arabic_reply: bool) -> str:
+        if use_gemini():
+            reply = (
+                f"تعذر الحصول على إجابة من Gemini: {error}"
+                if arabic_reply
+                else f"Could not get an answer from Gemini: {error}"
+            )
+            self.messages.append({"role": "assistant", "content": reply})
+            self._emit({"type": "error", "error": str(error)})
+            return reply
         if arabic_reply:
             reply = (
                 f"تعذر الاتصال بالنموذج المحلي ({MODEL}) على {OLLAMA_CHAT_URL}: {error}\n"
