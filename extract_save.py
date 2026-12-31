@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import extractor
+import llm
 from fetcher import fetch_page
 from knowledge import DATA_DIR  # the data/ folder, always next to the code
 from schema import SCHEMA_VERSION
@@ -15,6 +16,7 @@ from schema import SCHEMA_VERSION
 def extract_and_save(url: str) -> Path | None:
     """Fetch one URL, extract a structured Procedure, and save it in the knowledge/ folder. Returns the JSON path."""
     print(f"Fetching {url}")
+    llm.models_used.clear()
     try:
         page = fetch_page(url)
     except Exception as error:
@@ -30,7 +32,7 @@ def extract_and_save(url: str) -> Path | None:
     try:
         procedure, warnings = extractor.extract_with_report(page["text"])
     except Exception as error:
-        print(f"Extraction error (check that Ollama is running): {error}")
+        print(f"Extraction error (is the AI model reachable? Ollama running, or GEMINI_API_KEY set): {error}")
         return None
 
     if procedure is None:
@@ -45,7 +47,7 @@ def extract_and_save(url: str) -> Path | None:
         "fetched_at": page["fetched_at"],
         "extracted_at": datetime.now(timezone.utc).isoformat(),
         "content_hash": page["content_hash"],
-        "model": extractor.MODEL,
+        "model": ", ".join(llm.models_used) or extractor.MODEL,  # the models that really answered
         "page_chars": len(page["text"]),
         # "needs_attention" = the checks found something suspicious: review these first
         "status": "needs_attention" if warnings else "pending_review",

@@ -16,3 +16,6 @@ wheels/
 # Extracted page data written by `main.py /extract`
 data/
 knowledge/*.tmp
+.env
+.env
+_trash/

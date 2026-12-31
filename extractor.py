@@ -10,13 +10,14 @@ import re
 import httpx
 from pydantic import ValidationError
 
+import llm
 from chunker import merge_procedures, split_text
 from schema import Procedure
 from verifier import verify_procedure
 
 # Same environment variables as agent_tools.py, so one setting changes the model everywhere.
 OLLAMA_CHAT_URL = os.environ.get("OLLAMA_CHAT_URL", "http://localhost:11434/api/chat")
-MODEL = os.environ.get("MANWELICH_MODEL", "qwen3.5:4b")  # exact name from `ollama list`
+MODEL = llm.model_name()  # chosen in llm.py: the Gemini model, or the Ollama model from `ollama list`
 NUM_CTX = int(os.environ.get("MANWELICH_NUM_CTX", "16384"))
 KEEP_ALIVE = os.environ.get("MANWELICH_KEEP_ALIVE", "30m")
 OLLAMA_TIMEOUT = float(os.environ.get("MANWELICH_TIMEOUT", "300"))
@@ -50,7 +51,11 @@ def _call_model(messages: list[dict], structured: bool = True) -> str:
     The native endpoint is used (not /v1) because only it lets us set num_ctx: the /v1 endpoint
     keeps a 4096-token window, which silently cuts long pages. With structured=True, Ollama
     forces the answer to follow our JSON schema while it writes.
+
+    With Gemini selected (see llm.py), the same question is sent to Google instead.
     """
+    if llm.use_gemini():
+        return llm.gemini_extract(messages, Procedure.model_json_schema() if structured else None)
     payload = {
         "model": MODEL,
         "messages": messages,
