@@ -5,4 +5,4 @@
 ///   (start the server with `uv run api_server.py --host 0.0.0.0`: it prints that address)
 ///
 /// You can also change it while the app is running (the gear icon).
-const String defaultServerUrl = 'http://192.168.1.14:8000';
+const String defaultServerUrl = 'https://manwelich.onrender.com';
