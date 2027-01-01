@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:speech_to_text/speech_to_text.dart';
 
 import 'api.dart';
 import 'models.dart';
 import 'report_sheet.dart';
 import 'strings.dart';
+
+const Color _darkGreen = Color(0xFF064B30);
 
 class ChatScreen extends StatefulWidget {
   const ChatScreen({
@@ -25,15 +28,68 @@ class _ChatScreenState extends State<ChatScreen> {
   final List<ChatMessage> _messages = [];
   final TextEditingController _input = TextEditingController();
   final ScrollController _scroll = ScrollController();
+  final SpeechToText _speech = SpeechToText();
   bool _busy = false;
+  bool _speechReady = false;
+  bool _listening = false;
 
   Strings get s => Strings(widget.language);
 
+  String _t(String ar, String fr, String en) =>
+      switch (widget.language) { 'fr' => fr, 'en' => en, _ => ar };
+
   @override
   void dispose() {
+    _speech.cancel();
     _input.dispose();
     _scroll.dispose();
     super.dispose();
+  }
+
+  void _showNoVoice() {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          _t(
+            'الصوت غير متاح. اسمح باستعمال الميكروفون.',
+            'Voix indisponible. Autorisez le micro.',
+            'Voice is not available. Allow the microphone.',
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _toggleVoice() async {
+    if (_listening) {
+      await _speech.stop();
+      if (mounted) setState(() => _listening = false);
+      return;
+    }
+    if (!_speechReady) {
+      _speechReady = await _speech.initialize(
+        onStatus: (status) {
+          if (mounted && (status == 'done' || status == 'notListening')) {
+            setState(() => _listening = false);
+          }
+        },
+        onError: (_) {
+          if (mounted) setState(() => _listening = false);
+        },
+      );
+    }
+    if (!mounted) return;
+    if (!_speechReady) {
+      _showNoVoice();
+      return;
+    }
+    setState(() => _listening = true);
+    await _speech.listen(
+      localeId: _t('ar_DZ', 'fr_FR', 'en_US'),
+      onResult: (result) {
+        if (mounted) _input.text = result.recognizedWords;
+      },
+    );
   }
 
   void _scrollDown() {
@@ -58,6 +114,12 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   Future<void> _send() async {
+    if (_busy) return;
+    if (_listening) {
+      await _speech.cancel();
+      if (!mounted) return;
+      setState(() => _listening = false);
+    }
     final text = _input.text.trim();
     if (text.isEmpty || _busy) return;
     setState(() {
@@ -156,13 +218,23 @@ class _ChatScreenState extends State<ChatScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final questions = [
+      _t('وثائق جواز السفر؟', 'Documents pour le passeport ?', 'Passport documents?'),
+      _t('كيف أصدق وثيقة؟', 'Comment légaliser un document ?', 'How to legalise a document?'),
+    ];
     return Scaffold(
+      backgroundColor: const Color(0xFFF6F4EE),
       appBar: AppBar(
+        backgroundColor: _darkGreen,
+        foregroundColor: Colors.white,
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(s.appTitle),
-            Text(s.subtitle, style: theme.textTheme.bodySmall),
+            Text(
+              s.subtitle,
+              style: const TextStyle(fontSize: 12, color: Colors.white70),
+            ),
           ],
         ),
         actions: [
@@ -212,6 +284,21 @@ class _ChatScreenState extends State<ChatScreen> {
               },
             ),
           ),
+          if (_messages.isEmpty)
+            Wrap(
+              spacing: 8,
+              alignment: WrapAlignment.center,
+              children: [
+                for (final q in questions)
+                  ActionChip(
+                    label: Text(q),
+                    onPressed: () {
+                      _input.text = q;
+                      _send();
+                    },
+                  ),
+              ],
+            ),
           if (_busy)
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
@@ -248,7 +335,11 @@ class _ChatScreenState extends State<ChatScreen> {
                           keyboardType: TextInputType.multiline,
                           textCapitalization: TextCapitalization.sentences,
                           decoration: InputDecoration(
-                            hintText: s.hint,
+                            hintText: _listening
+                                ? _t('تكلم الآن…', 'Parlez…', 'Speak now…')
+                                : s.hint,
+                            filled: true,
+                            fillColor: Colors.white,
                             border: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(24),
                             ),
@@ -259,7 +350,12 @@ class _ChatScreenState extends State<ChatScreen> {
                           ),
                         ),
                       ),
-                      const SizedBox(width: 8),
+                      const SizedBox(width: 4),
+                      IconButton(
+                        onPressed: _busy ? null : _toggleVoice,
+                        color: _listening ? Colors.red : _darkGreen,
+                        icon: Icon(_listening ? Icons.stop_circle : Icons.mic),
+                      ),
                       IconButton.filled(
                         onPressed: _busy ? null : _send,
                         icon: const Icon(Icons.send),
@@ -300,12 +396,10 @@ class _Bubble extends StatelessWidget {
     final isUser = message.sender == Sender.user;
     final background = isUser
         ? scheme.primary
-        : (message.isError ? scheme.errorContainer : scheme.secondaryContainer);
+        : (message.isError ? scheme.errorContainer : Colors.white);
     final foreground = isUser
         ? scheme.onPrimary
-        : (message.isError
-              ? scheme.onErrorContainer
-              : scheme.onSecondaryContainer);
+        : (message.isError ? scheme.onErrorContainer : scheme.onSurface);
     final pages = message.verified ? message.sources : message.livePages;
 
     return Align(
