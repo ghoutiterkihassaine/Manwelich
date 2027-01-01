@@ -11,6 +11,7 @@ import httpx
 from pydantic import ValidationError
 
 import llm
+import router
 from chunker import merge_procedures, split_text
 from schema import Procedure
 from verifier import verify_procedure
@@ -54,10 +55,10 @@ def _call_model(messages: list[dict], structured: bool = True) -> str:
 
     With Gemini selected (see llm.py), the same question is sent to Google instead.
     """
-    if llm.use_gemini():
-        return llm.gemini_extract(messages, Procedure.model_json_schema() if structured else None)
+    if router.selected() != "ollama":
+        return router.extract(messages, Procedure.model_json_schema() if structured else None)
     payload = {
-        "model": MODEL,
+        "model": router.ollama_model(),
         "messages": messages,
         "stream": False,
         "think": False,  # hidden reasoning makes CPU answers many times slower
@@ -65,7 +66,7 @@ def _call_model(messages: list[dict], structured: bool = True) -> str:
         "format": Procedure.model_json_schema() if structured else "json",
         "options": {"num_ctx": NUM_CTX, "temperature": 0},  # temperature 0: we want facts
     }
-    response = httpx.post(OLLAMA_CHAT_URL, json=payload, timeout=OLLAMA_TIMEOUT)
+    response = httpx.post(router.ollama_url(), json=payload, timeout=OLLAMA_TIMEOUT)
     response.raise_for_status()
     return response.json()["message"].get("content") or ""
 
