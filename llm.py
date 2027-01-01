@@ -37,8 +37,8 @@ from pathlib import Path
 import httpx
 
 ENV_FILE = Path(__file__).resolve().parent / ".env"
-DEFAULT_GEMINI_MODEL = "gemini-3.8-flash"
-DEFAULT_FALLBACK_MODELS = "gemini-3.6-flash,gemini-3.5-flash-lite"
+DEFAULT_GEMINI_MODEL = "gemini-3.6-flash"
+DEFAULT_FALLBACK_MODELS = "gemini-3.8-flash,gemini-3.5-flash-lite"
 DEFAULT_OLLAMA_MODEL = "qwen3.5:4b"
 MAX_RETRIES = 2          # extra tries on the LAST model when Google says "busy"
 MAX_WAIT = 65            # never wait longer than this many seconds for a retry on the last model
@@ -376,8 +376,8 @@ def _run(build, model_hint: str | None = None) -> dict:
 
 def gemini_chat(messages: list[dict], tools: list[dict] | None = None) -> dict:
     """Same input and output as the agent's Ollama call, but answered by Gemini."""
-    return _run(lambda model: _build_body(messages, tools, model=model))
-
+    fast = {"thinkingConfig": {"thinkingLevel": "low"}}
+    return _run(lambda model: _build_body(messages, tools, fast, model=model))
 
 def gemini_extract(messages: list[dict], schema: dict | None = None) -> str:
     """Ask Gemini for a JSON answer (used by the extractor). Returns the JSON text."""

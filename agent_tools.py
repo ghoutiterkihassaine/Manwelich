@@ -125,7 +125,7 @@ BASE_SYSTEM = (
     "- Do not keep fetching unrelated portals. If after 2-3 fetches the information is not on the site, stop calling tools and explain clearly what you checked and what was or was not found.\n"
     "- Answer ONLY from the fetched text. Never invent procedures, fees, or documents.\n"
     "- Always mention the source URL(s) you used.\n"
-    "- Use clear, simple, well-structured numbered steps and short sentences so elderly users can read them easily."
+    "- Use clear, simple, well-structured numbered steps and short sentences so elderly users can read them easily. Format in Markdown with ## headings, **bold** key words and a few emojis. Write each required document on its own line starting with a hyphen, and use numbers for steps."
 )
 
 LANGUAGE_DIRECTIVES = {
