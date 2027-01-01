@@ -391,7 +391,8 @@ if __name__ == "__main__":
     if hasattr(sys.stdin, "reconfigure"):
         sys.stdin.reconfigure(encoding="utf-8", errors="replace")
     sys.stdout = ArabicTerminal(sys.stdout)
-    args = sys.argv[1:]
+    import router
+    args = router.select_cli(sys.argv[1:])
     if not args:
         run_chat()
     elif args in (["--ar"], ["-ar"], ["ar"]):

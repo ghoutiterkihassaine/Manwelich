@@ -17,7 +17,8 @@ from fetcher import fetch_links, fetch_page
 from llm import gemini_chat, model_name, use_gemini
 from sources import OFFICIAL_SOURCES, format_sources_for_prompt, is_allowed_url
 from catalog import find_sources, format_matches
-from knowledge import format_verified, search_verified
+from knowledge import format_record, format_verified, search_verified
+import router
 
 OLLAMA_CHAT_URL = os.environ.get("OLLAMA_CHAT_URL", "http://localhost:11434/api/chat")
 MODEL = model_name()  # chosen in llm.py: the Gemini model, or the Ollama model from `ollama list`
@@ -230,11 +231,11 @@ def _call_ollama(messages: list[dict], tools: list[dict] | None = None) -> dict:
     response is retried once after 3 seconds. Timeouts are not retried: on a slow CPU
     they usually mean the model needs more time, not that the request was lost.
     """
-    if use_gemini():  # the Gemini API (Google) answers instead of the local Ollama model: see llm.py
-        return gemini_chat(messages, tools)
+    if router.selected() != "ollama":
+        return router.chat(messages, tools)
 
     payload: dict = {
-        "model": MODEL,
+        "model": router.ollama_model(),
         "messages": messages,
         "stream": False,
         "think": THINK,
@@ -245,7 +246,7 @@ def _call_ollama(messages: list[dict], tools: list[dict] | None = None) -> dict:
         payload["tools"] = tools
 
     def post_once() -> dict:
-        response = httpx.post(OLLAMA_CHAT_URL, json=payload, timeout=OLLAMA_TIMEOUT)
+        response = httpx.post(router.ollama_url(), json=payload, timeout=OLLAMA_TIMEOUT)
         response.raise_for_status()
         return response.json()
 
@@ -423,11 +424,22 @@ class ChatAgent:
             self.messages[victim]["content"] = "[older tool output removed to save context]"
 
     def _fail_connection(self, error: Exception, arabic_reply: bool) -> str:
-        if use_gemini():
+        question = next((str(m.get("content")) for m in reversed(self.messages) if m.get("role") == "user"), "")
+        records = search_verified(question.split("\n\n[Instruction:")[0])
+        if records:  # AI is down: show the approved record as it is, nothing generated
+            record = format_record(records[0])
+            note = ("تعذر استعمال الذكاء الاصطناعي. هذه أقرب معلومة تحقق منها الفريق:" if arabic_reply
+                    else "The AI service is unavailable. This is the closest record verified by the team:")
+            reply = note + "\n\n" + record
+            self.messages.append({"role": "assistant", "content": reply})
+            self._emit({"type": "tool_result", "name": "lookup_verified_procedure", "text": record})
+            self._emit({"type": "reply", "text": reply})
+            return reply
+        if router.selected() != "ollama":
             reply = (
-                f"تعذر الحصول على إجابة من Gemini: {error}"
+                f"تعذر الحصول على إجابة من {router.label()}: {error}"
                 if arabic_reply
-                else f"Could not get an answer from Gemini: {error}"
+                else f"Could not get an answer from {router.label()}: {error}"
             )
             self.messages.append({"role": "assistant", "content": reply})
             self._emit({"type": "error", "error": str(error)})

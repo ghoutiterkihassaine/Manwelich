@@ -32,8 +32,17 @@ class _ManwelichAppState extends State<ManwelichApp> {
         GlobalCupertinoLocalizations.delegate,
       ],
       theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF0A6B45)),
         useMaterial3: true,
+        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF0A6B45)),
+        scaffoldBackgroundColor: const Color(0xFFF6F4EE),
+        appBarTheme: const AppBarTheme(
+          backgroundColor: Color(0xFF064B30),
+          foregroundColor: Colors.white,
+        ),
+        inputDecorationTheme: const InputDecorationTheme(
+          filled: true,
+          fillColor: Colors.white,
+        ),
       ),
       home: ChatScreen(
         api: _api,

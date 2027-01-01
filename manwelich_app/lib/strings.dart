@@ -105,4 +105,14 @@ class Strings {
     "Réponses à titre indicatif. Cette application n'est pas un service administratif officiel.",
     'Guidance only. This app is not an official government service.',
   );
+  String get q1 => _t(
+    'وثائق جواز السفر؟',
+    'Documents pour le passeport ?',
+    'Passport documents?',
+  );
+  String get q2 => _t(
+    'كيف أصدق وثيقة؟',
+    'Comment légaliser un document ?',
+    'How to legalise a document?',
+  );
 }

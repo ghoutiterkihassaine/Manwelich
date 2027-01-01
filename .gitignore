@@ -19,3 +19,4 @@ knowledge/*.tmp
 .env
 .env
 _trash/
+reports/
